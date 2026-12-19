@@ -7,5 +7,12 @@
   <p data-role="job-message">{{ message }}</p>
   {% include "job_controls.html" %}
   <div class="actions" data-role="job-export"></div>
+  {% if retained_audio_files and status != "complete" %}
+  <details>
+    <summary>Recover saved audio clips</summary>
+    <p class="meta">These clips were retained. Starting another job will not automatically reuse or regenerate them.</p>
+    <ul>{% for filename in retained_audio_files %}<li><a href="/api/jobs/{{ job_id }}/audio/{{ filename|urlencode }}">{{ filename }}</a></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
   <p class="meta">Job ID: <code>{{ job_id }}</code></p>
 </section>

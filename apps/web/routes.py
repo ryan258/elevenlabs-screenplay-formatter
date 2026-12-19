@@ -499,6 +499,7 @@ def generation() -> WerkzeugResponse:
                     "current": snap.current,
                     "total": max(snap.total, len(parsed.dialogue_chunks)),
                     "message": snap.message or "",
+                    "retained_audio_files": snap.retained_audio_files,
                 }
             )
 

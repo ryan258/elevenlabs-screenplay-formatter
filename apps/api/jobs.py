@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import os
+import re
+import tempfile
 import shutil
 import threading
 import time
@@ -9,7 +13,7 @@ import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 from apps.api.config import AppConfig
 from lib.elevenlabs.client import ElevenLabsClient
 from lib.exports.zip_bundle import build_zip_bundle_to_path
@@ -40,6 +44,7 @@ class JobSnapshot:
     message: str
     error: Optional[str]
     export_ready: bool
+    retained_audio_files: List[str]
 
 
 @dataclass
@@ -47,7 +52,7 @@ class Job:
     job_id: str
     created_at_s: float
     updated_at_s: float
-    status: str = "queued"  # queued | running | cancelling | cancelled | complete | error
+    status: str = "queued"  # queued | running | cancelling | interrupted | cancelled | complete | error
     current: int = 0
     total: int = 0
     message: str = ""
@@ -55,6 +60,7 @@ class Job:
     export_path: Optional[Path] = None
     work_dir: Path = field(default_factory=Path)
     cancel_requested: bool = False
+    _on_update: Optional[Callable[["Job"], None]] = field(default=None, repr=False)
     _event_seq: int = 0
     _events: Deque[Dict[str, Any]] = field(default_factory=lambda: deque(maxlen=2000))
     _event_cond: threading.Condition = field(default_factory=lambda: threading.Condition())
@@ -71,6 +77,7 @@ class Job:
                 message=self.message,
                 error=self.error,
                 export_ready=self.export_path is not None and self.export_path.exists(),
+                retained_audio_files=[] if (self.work_dir / "audio").is_symlink() else sorted(p.name for p in (self.work_dir / "audio").glob("*") if p.is_file() and not p.is_symlink()),
             )
 
     def add_event(self, event: str, data: Dict[str, Any]) -> int:
@@ -103,10 +110,12 @@ class Job:
                 if hasattr(self, key) and not key.startswith('_'):
                     setattr(self, key, value)
             self.updated_at_s = time.time()
+        if self._on_update is not None:
+            self._on_update(self)
 
     def request_cancel(self) -> bool:
         with self._event_cond:
-            if self.status in {"complete", "error", "cancelled"}:
+            if self.status in {"complete", "error", "cancelled", "interrupted"}:
                 return False
             if self.cancel_requested:
                 return False
@@ -128,7 +137,74 @@ class JobStore:
         self._root_dir = root_dir
         self._lock = threading.Lock()
         self._jobs: Dict[str, Job] = {}
-        self._last_cleanup_s = 0.0  # For periodic cleanup (Bug 6 fix)
+        self._last_cleanup_s = 0.0
+        self._recover_jobs()
+
+    def _persist_job(self, job: Job) -> None:
+        """Persist only safe progress metadata; never keys, script text or SSE payloads."""
+        with job._event_cond:
+            payload = {"schema_version": 1, **asdict(job.snapshot())}
+            fd, temporary = tempfile.mkstemp(prefix=".job-state-", dir=job.work_dir)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    json.dump(payload, stream, ensure_ascii=False)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, job.work_dir / "job-state.json")
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+
+    def _recover_jobs(self) -> None:
+        """Reopen saved jobs without repeating provider work or deleting old clips."""
+        folder = self._root_dir / "jobs"
+        if not folder.is_dir():
+            return
+        for work_dir in sorted(folder.iterdir()):
+            if work_dir.is_symlink() or not work_dir.is_dir() or not re.fullmatch(r"[a-f0-9]{32}", work_dir.name):
+                continue
+            state = work_dir / "job-state.json"
+            if state.is_symlink():
+                continue
+            try:
+                if state.exists():
+                    data = json.loads(state.read_text(encoding="utf-8"))
+                    if not isinstance(data, dict):
+                        raise ValueError("invalid job state mapping")
+                    if data.get("schema_version") != 1 or data.get("job_id") != work_dir.name:
+                        raise ValueError("unsupported job state identity")
+                    created = float(data["created_at_s"])
+                    updated = float(data["updated_at_s"])
+                    if not all(math.isfinite(value) and value >= 0 for value in [created, updated]):
+                        raise ValueError("invalid job timestamps")
+                    current, total = data["current"], data["total"]
+                    if type(current) is not int or type(total) is not int or current < 0 or total < current:
+                        raise ValueError("invalid job progress")
+                    status = data["status"]
+                    if status not in {"queued", "running", "cancelling", "interrupted", "complete", "error", "cancelled"}:
+                        raise ValueError("invalid job status")
+                    message = data.get("message", "")
+                    error = data.get("error")
+                    if not isinstance(message, str) or (error is not None and not isinstance(error, str)):
+                        raise ValueError("invalid job message")
+                else:
+                    # Legacy jobs have no state receipt. Keep their existing files
+                    # discoverable, but never infer completion or restart a request.
+                    created = updated = work_dir.stat().st_mtime
+                    current = total = 0
+                    status, message, error = "interrupted", "Existing files recovered; previous run state is unavailable.", None
+                export = work_dir / "bundle.zip"
+                export_ready = status == "complete" and export.is_file() and not export.is_symlink()
+                if status in {"queued", "running", "cancelling"} or (status == "complete" and not export_ready):
+                    status, error = "interrupted", None
+                    message = "Interrupted by restart. Saved clips are retained; no provider request was retried."
+                job = Job(job_id=work_dir.name, created_at_s=created, updated_at_s=updated, status=status, current=current, total=total, message=message, error=error, work_dir=work_dir, export_path=export if export_ready else None)
+                job._on_update = self._persist_job
+                self._jobs[job.job_id] = job
+            except (OSError, ValueError, TypeError, KeyError, OverflowError):
+                logger.warning("Saved job %s could not be read; its files were left untouched", work_dir.name)
+
 
     def cleanup_old_jobs(self, *, max_age_s: int = 86400) -> int:
         """Remove completed/errored jobs older than max_age_s (24h default) - Bug 6 fix"""
@@ -161,8 +237,7 @@ class JobStore:
             self.cleanup_old_jobs()
 
     def create(self) -> Job:
-        # Call cleanup periodically (Bug 6 fix)
-        self._maybe_cleanup_jobs()
+        # Retention cleanup is explicit: creating new work must not delete paid clips.
 
         job_id = uuid.uuid4().hex
         now = time.time()
@@ -179,6 +254,8 @@ class JobStore:
             work_dir.mkdir(parents=True, exist_ok=True)
             job = Job(job_id=job_id, created_at_s=now, updated_at_s=now, work_dir=work_dir)
             self._jobs[job_id] = job
+            job._on_update = self._persist_job
+            self._persist_job(job)
 
         return job
 
@@ -196,6 +273,7 @@ class JobStore:
         changed = job.request_cancel()
         snap = job.snapshot()
         if changed:
+            self._persist_job(job)
             self._emit(
                 job,
                 "status",
@@ -400,10 +478,9 @@ class JobStore:
             elif "401" in exc_str or "unauthorized" in exc_str:
                 error_msg = "Authentication failed - check API key"
 
-            # Clean up partial audio files on failure (Bug 14 fix)
-            self._cleanup_generated_outputs(job, reason="failed")
+            # Completed clips are irreplaceable paid work: retain them for explicit recovery.
 
-            job.update_state(status="error", error=error_msg, message="Error")
+            job.update_state(status="error", error=error_msg, message="Generation failed. Saved clips were retained for recovery.")
             self._emit(job, "job_error", {"error": error_msg})
         finally:
             snap = job.snapshot()
@@ -464,6 +541,5 @@ class JobStore:
                 )
 
     def _mark_cancelled(self, job: Job, *, message: str) -> None:
-        self._cleanup_generated_outputs(job, reason="cancelled")
-        job.update_state(status="cancelled", error=None, export_path=None, message=message)
+        job.update_state(status="cancelled", error=None, export_path=None, message=message + " Saved clips are retained.")
         self._emit(job, "cancelled", {"message": message})
