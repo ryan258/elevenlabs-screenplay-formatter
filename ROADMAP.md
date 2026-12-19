@@ -4,13 +4,16 @@ This roadmap tracks the Python-first implementation on `main`. The legacy Node/R
 
 ---
 
-## Current Status (Python, `main`)
+## Current Status (Python, `main` / `v3`)
 
 - ✅ Flask UI wizard (Jinja2 + HTMX): Script → Characters → Generation → Timeline → Exports
 - ✅ Screenplay parsing (standard + Fountain) with diagnostics
 - ✅ Character voice assignment + Voice ID auto-fill from scripts
 - ✅ ElevenLabs voice browsing (cached) + apply-to-character flow
-- ✅ Async generation jobs with SSE progress streaming
+- ✅ Shared stdlib ElevenLabs HTTP transport (`elevenlabs-transport`) for requests, transient retries, and voice discovery
+- ✅ Async generation jobs with SSE progress streaming and cooperative cancellation (`Stop Job`)
+- ✅ Local restart & audio clip recovery: atomic `job-state.json` receipts, `interrupted` restart state (no automatic provider retry), retained clips on failure/cancel/restart, and explicit retention cleanup
+- ✅ Atomic ZIP export publishing (`build_zip_bundle_to_path`) + export availability gating on `/exports`
 - ✅ Exports: ZIP + manifest JSON/CSV + SRT/VTT + Reaper `.rpp`
 - ✅ Node/React/Express implementation removed from `main` (archived separately)
 
@@ -93,10 +96,11 @@ For historical migration notes, see [MIGRATION_ROADMAP.md](./MIGRATION_ROADMAP.m
   - [x] Share link encode/decode tests
   - [x] ZIP/manifest safety tests
 
-- [/] **API client tests**
+- [/] **API client & resilience tests**
   - [x] HTTP safety + input boundary tests
-  - [ ] Mock ElevenLabs API responses (no-network CI-safe)
-  - [ ] Retry/rate-limit behavior tests
+  - [x] Mock ElevenLabs API & shared transport adapter tests (no-network CI-safe)
+  - [x] Local job restart recovery, atomic ZIP export, and export availability tests
+  - [ ] Expanded end-to-end retry/rate-limit backoff integration tests
 
 - [ ] **End-to-end tests** (Playwright for Python)
   - [ ] Load test script and assign voices
@@ -109,7 +113,7 @@ For historical migration notes, see [MIGRATION_ROADMAP.md](./MIGRATION_ROADMAP.m
 ### Explicitly Out of Scope (local-only)
 
 - Multi-user auth/roles and enterprise features.
-- “Resume after restart” job durability.
+- Automatic mid-job resumption after restart or exactly-once provider billing (local restart recovery preserves completed exports and already-generated clips in an `interrupted` state without automatically re-issuing provider requests).
 
 ### Parser Enhancements
 
@@ -136,9 +140,9 @@ For historical migration notes, see [MIGRATION_ROADMAP.md](./MIGRATION_ROADMAP.m
 
 ### Error Handling & Resilience
 
-- [ ] **Better error recovery**
-  - [ ] Automatic retry for transient network failures
-  - [ ] Improved localStorage/IndexedDB corruption handling
+- [/] **Better error recovery**
+  - [x] Automatic retry with exponential backoff for transient network/429/5xx failures (via `elevenlabs-transport`)
+  - [x] Local restart & clip recovery (atomic `job-state.json` receipts, corrupt-receipt preservation, atomic ZIP publishing, retained clips on cancel/failure/restart, and export availability gating)
   - [ ] Graceful degradation when backend is unavailable
 
 - [ ] **Script validation**

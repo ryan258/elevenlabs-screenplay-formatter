@@ -5,7 +5,8 @@
 - **Server**: Single-process uvicorn on port 8000
 - **OS**: Bare metal Darwin/Linux. No containers.
 
-## Frameworks (exact versions pinned in pyproject.toml)
+## Frameworks & Core Dependencies (pinned in pyproject.toml)
+- `elevenlabs-transport==0.1.0` — stdlib-only shared ElevenLabs HTTP transport & voice discovery (editable local source `../components/elevenlabs_transport` via `[tool.uv.sources]`)
 - `fastapi>=0.110` — ASGI app, serves `/api/*` JSON routes
 - `flask>=3.0` — WSGI app, mounted under FastAPI via `WSGIMiddleware`, serves `/` HTML routes
 - `jinja2>=3.1` — Template engine (Flask-bound)
@@ -23,7 +24,7 @@
 - **NO** React, Vue, Svelte, or any JS framework
 - **NO** SQLAlchemy, Postgres, or any database engine
 - **NO** python-dotenv (custom .env loader in `apps/api/config.py`)
-- **NO** requests, httpx, aiohttp (uses stdlib `urllib` via `lib/elevenlabs/client.py`)
+- **NO** requests, httpx, aiohttp (uses stdlib `urllib` through shared `elevenlabs_transport`, adapted by `lib/elevenlabs/client.py`)
 
 ## Hard Limits
 - `MAX_SCRIPT_CHARS = 2_000_000` (2MB input ceiling)
@@ -31,14 +32,15 @@
 - `_RateLimiter`: 5 requests / 60s per IP (process-local, not distributed)
 - `ElevenLabsClient.max_retries = 2`
 - `Job._events`: `deque(maxlen=2000)` — event log cap per job
-- `JobStore` cleanup: 24h max job retention (`max_age_s=86400`)
+- `JobStore.cleanup_old_jobs(max_age_s=86400)`: explicit retention cleanup (not auto-triggered on job creation)
 
 ## External Dependencies
 - **ElevenLabs API**: `ELEVENLABS_BASE_URL` (required, no hardcoded endpoint)
-- **Disk**: `UPLOAD_DIR` (default `uploads/`), `WebSessionStore` writes to disk
+- **Shared transport package**: sibling checkout `../components/elevenlabs_transport` for `uv sync` (or built wheel for independent installs; not published to a registry)
+- **Disk**: `UPLOAD_DIR` (default `uploads/`), storing `web_sessions/` and `jobs/<job_id>/` (audio clips, atomic `job-state.json` receipts, and exports)
 - **Env vars**: `ELEVENLABS_API_KEY`, `FLASK_SECRET_KEY` (32+ chars, "dev" bypasses)
 
 ## Single-Process Assumption
-- All in-memory state (JobStore, RateLimiter) is process-local
-- Multi-worker deployments break rate limiting and job tracking
-- No shared-nothing architecture — do not scale horizontally without rearchitecting state
+- Live SSE coordination and rate limiting (`JobStore` in-memory index, `RateLimiter`) are process-local
+- Job receipts (`job-state.json`), generated audio clips, and completed exports survive local restarts for recovery without automatic provider retries
+- Multi-worker deployments break rate limiting and live SSE tracking — do not scale horizontally without rearchitecting state

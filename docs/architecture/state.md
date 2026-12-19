@@ -11,29 +11,34 @@
 - **Rule**: Never reassign. Never monkey-patch. Never read env vars after startup.
 
 ### 2. JobStore (`apps/api/jobs.py`)
-- **Scope**: Process-global singleton
+- **Scope**: Process-global singleton, initialized from existing job directories on disk
 - **Mutability**: Thread-safe mutable (protected by `threading.Lock`)
-- **Contains**: `_jobs: Dict[str, Job]`, `_last_cleanup_s: float`
+- **Contains**: `_jobs: Dict[str, Job]`, backed by atomic per-job receipts (`UPLOAD_DIR/jobs/<job_id>/job-state.json`, schema v1)
 - **Mutation rules**:
-  - `create()` — only way to add a job
+  - `create()` — allocates a new job directory, persists initial `job-state.json`, and registers the job (does NOT auto-delete old jobs)
   - `get()` — read-only lookup
-  - `cleanup_old_jobs()` — periodic pruning (called internally)
+  - `cancel()` — requests cooperative cancellation, persists state, and emits a status event
+  - `start_generation()` — spawns background worker thread
+  - `cleanup_old_jobs()` — explicit retention pruning (never invoked automatically during `create()`)
+- **Recovery**: On startup (`_recover_jobs()`), scans `UPLOAD_DIR/jobs/<32-hex-id>/`; completed jobs with intact `bundle.zip` remain exportable, in-progress or receiptless legacy jobs reopen as `interrupted` without retrying provider calls, and corrupt receipts are logged and left untouched.
 - **Rule**: Never access `_jobs` directly. Always go through public API.
 - **Orthogonality**: JobStore knows nothing about HTTP, Flask, or templates.
 
 ### 3. Job (`apps/api/jobs.py`)
 - **Scope**: Per-job instance
 - **Mutability**: Thread-safe mutable (protected by `threading.Condition`)
-- **Contains**: `_events: Deque`, status, progress, error, export_path
+- **Contains**: `_events: Deque`, `status`, `current`, `total`, `message`, `error`, `export_path`, `work_dir`, `cancel_requested`, `_on_update` persistence callback
 - **Mutation rules**:
-  - `add_event()` — append-only event log
-  - `set_complete()` / `set_failed()` — terminal state transitions
-- **Rule**: Job status is a one-way state machine: `pending -> running -> complete|failed`
+  - `update_state(**kwargs)` — thread-safe field updates + atomic receipt write via `_on_update`
+  - `request_cancel()` — transitions active jobs to `cancelling`; no-op for terminal states
+  - `add_event()` — append-only in-memory event log (capped at 2000; not written to `job-state.json`)
+  - `snapshot()` — returns `JobSnapshot` including `export_ready` and symlink-safe `retained_audio_files`
+- **Rule**: States follow `queued -> running -> (cancelling -> cancelled) | complete | error`, plus `interrupted` on restart recovery. Terminal states (`complete`, `error`, `cancelled`, `interrupted`) are one-way.
 - **Orthogonality**: Job knows nothing about which route created it.
 
 ### 4. WebSessionStore (`apps/web/session_store.py`)
 - **Scope**: Flask-only
-- **Mutability**: Mutable (disk-backed JSON, NOT thread-safe)
+- **Mutability**: Mutable (disk-backed JSON in `UPLOAD_DIR/web_sessions/`, written atomically via temp file)
 - **Contains**: Session payloads keyed by UUID
 - **Mutation rules**:
   - `create()` — writes new session file

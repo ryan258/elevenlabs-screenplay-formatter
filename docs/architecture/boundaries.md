@@ -5,6 +5,7 @@
 lib/ (pure)  <--  apps/api/ (FastAPI)
                   apps/web/ (Flask)
 ```
+- `lib/elevenlabs/` may import the framework-free `elevenlabs_transport` package. It owns HTTP execution only; application policy stays in `lib/`.
 - `lib/` NEVER imports from `apps/`. Violation = architectural breach.
 - `apps/api/` and `apps/web/` NEVER import from each other.
 - All cross-layer communication flows through frozen dataclasses defined in `lib/models.py`.
@@ -22,9 +23,12 @@ lib/ (pure)  <--  apps/api/ (FastAPI)
 - **Failure**: Raises `GenerationError` with `.completed` (partial results) and `.failed_index`
 
 ## Seam 3: ZIP Export
-- **Contract**: `lib/exports.zip_bundle.build_zip_bundle(audio_files, manifest_entries, extra_files) -> bytes`
-- **Precondition**: `audio_files` is list of `(filename, bytes)` tuples
-- **Postcondition**: Returns valid ZIP archive as `bytes`. No disk I/O.
+- **In-memory contract**: `lib/exports/zip_bundle.build_zip_bundle(audio_files, manifest_entries, extra_files) -> bytes`
+  - **Precondition**: `audio_files` is list of `(filename, bytes)` tuples
+  - **Postcondition**: Returns valid ZIP archive as `bytes`. No disk I/O.
+- **Disk contract**: `lib/exports/zip_bundle.build_zip_bundle_to_path(audio_files, manifest_entries, output_path, extra_files) -> None`
+  - **Precondition**: `audio_files` is iterable of `(filename, Path)` tuples
+  - **Postcondition**: Writes to a sibling temporary file, flushes and `fsync`s, then atomically replaces `output_path` via `os.replace()`. On failure, cleans up the temporary file and leaves any previously retained bundle untouched.
 
 ## Seam 4: Config Injection
 - **FastAPI**: `apps/api/deps.get_config(request) -> AppConfig` via `Depends()`
@@ -32,15 +36,16 @@ lib/ (pure)  <--  apps/api/ (FastAPI)
 - **Invariant**: `AppConfig` is frozen. Never mutated after startup.
 
 ## Seam 5: Job Lifecycle
-- **Create**: `job_store.create() -> Job` (returns job with UUID)
-- **Mutate**: `job.add_event(type, data)` — thread-safe via `threading.Condition`
-- **Read**: `job.snapshot() -> JobSnapshot` — immutable point-in-time copy
+- **Create**: `job_store.create() -> Job` — allocates UUID work dir and atomically persists initial `job-state.json` (never triggers automatic cleanup of older jobs)
+- **Recover**: `JobStore.__init__()` — scans `UPLOAD_DIR/jobs/<32-hex-id>/` on startup; preserves completed exports, reopens in-progress/legacy jobs as `interrupted` without retrying provider requests, and leaves corrupt receipts untouched
+- **Mutate**: `job.update_state(...)` (persists atomic `job-state.json` receipt), `job_store.cancel(job_id)`, and `job.add_event(type, data)` — thread-safe via `threading.Condition`
+- **Read**: `job.snapshot() -> JobSnapshot` — point-in-time copy including `export_ready` and symlink-safe `retained_audio_files`
 - **Wait**: `job.wait_for_events(last_event_id, timeout_s)` — blocking SSE-style poll
-- **Cleanup**: `job_store.cleanup_old_jobs(max_age_s=86400)` — periodic, lock-protected
+- **Cleanup**: `job_store.cleanup_old_jobs(max_age_s=86400)` — explicit, lock-protected retention cleanup (never run automatically during `create()`)
 
 ## Seam 6: Session Persistence (Flask only)
 - **Contract**: `WebSessionStore.create(payload) -> SessionData`
-- **Storage**: Disk-backed JSON in `UPLOAD_DIR/sessions/`
+- **Storage**: Disk-backed JSON in `UPLOAD_DIR/web_sessions/`
 - **Invariant**: Session IDs are UUIDs. Payloads are serialized dicts.
 
 ## Seam 7: Validation

@@ -10,13 +10,42 @@ This repo is actively migrating to a Python modular monolith:
 - API/jobs: FastAPI
 - Core logic: `lib/` (portable, typed)
 
-See `ROADMAP.md` and `MIGRATION_ROADMAP.md` for the execution plan.
+See [ROADMAP.md](ROADMAP.md), [MIGRATION_ROADMAP.md](MIGRATION_ROADMAP.md), and `docs/architecture/` for architecture and planning details.
 
 ## Current Status (Python)
 
-- Flask UI wizard works end-to-end: paste script → parse → assign voices (auto-fill + browse voices) → start async generation → live progress via SSE → timeline playback → exports.
+- Flask UI wizard works end-to-end: paste script → parse → assign voices (auto-fill + browse voices) → start/stop async generation → live progress via SSE → timeline playback → exports.
 - FastAPI API + jobs are implemented (`/api/parse`, `/api/projects/validate`, `/api/generate`, `/api/jobs/*`, `/api/exports/*`).
-- Core library exists in `lib/` (parser, ElevenLabs client, generation, ZIP/manifest) with pytest coverage.
+- Exports page gates download links on actual bundle availability, guiding back to Generation when an export is unavailable so saved clips can be recovered.
+- Export ZIP bundles (`build_zip_bundle_to_path`) are written atomically via temp file + `fsync` + `os.replace`, preserving any prior bundle on failure.
+- Core library exists in `lib/` (parser, ElevenLabs client adapter, generation, ZIP/manifest) with pytest coverage.
+
+## Shared ElevenLabs Transport
+
+HTTP requests, transient retries, and voice discovery come from
+[`elevenlabs-transport`](../components/elevenlabs_transport/README.md), owned by
+`components/elevenlabs_transport`. Keep that sibling checkout available for
+`uv sync`; the local editable source is pinned in this project's lockfile.
+For an independent installation, install a wheel of the shared package with this
+application. The package has not been published to a registry.
+
+This application continues to own its UI, creative workflow, request payloads,
+audio formats, output files, and job behavior. Verification uses fake provider
+responses and does not generate paid audio.
+
+## Local Restart and Audio Recovery
+
+Jobs save an atomic progress receipt (`job-state.json`, schema v1) in their existing job folder (`uploads/jobs/<job_id>/`). After a process restart:
+
+- Running, queued, or cancelling jobs reopen as **interrupted**; no provider request is automatically repeated.
+- Completed jobs with intact `bundle.zip` exports remain available for download.
+- Legacy jobs without receipts are labelled **interrupted** (uncertain) rather than silently marked complete.
+- Reopen **Generation** to see retained clip links under *Recover saved audio clips*.
+- Cancellation and generation failure preserve already-generated clips.
+- Creating a new job does not automatically delete old jobs; deliberate retention cleanup (`cleanup_old_jobs`) remains a separate operation.
+- Corrupt receipts are left untouched and logged without blocking recovery of other jobs.
+
+This preserves paid work; it does not promise automatic partial-generation resumption or exactly-once provider billing.
 
 ## Prerequisites
 
@@ -34,12 +63,21 @@ See `ROADMAP.md` and `MIGRATION_ROADMAP.md` for the execution plan.
    cd elevenlabs-screenplay-formatter
    ```
 
-2. **Create a venv and install Python deps**
+2. **Install Python dependencies**
+
+   Using `uv` (recommended — requires the sibling `../components/elevenlabs_transport` checkout):
+
+   ```bash
+   uv sync
+   ```
+
+   Or with a manual venv (install a wheel or editable path for `elevenlabs-transport` first if not using `uv`):
 
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
    python3 -m pip install -U pip
+   python3 -m pip install -e ../components/elevenlabs_transport
    python3 -m pip install -e ".[dev]"
    ```
 
@@ -177,8 +215,9 @@ Set `ELEVENLABS_API_KEY` in `.env` (copy from `.env.example`).
 
 ### Current (Python)
 
-- Flask + Jinja2 + HTMX (UI)
+- Flask + Jinja2 + HTMX (UI, Candlelight theme)
 - FastAPI + Uvicorn (API + jobs + SSE)
+- `elevenlabs-transport` (shared stdlib `urllib` HTTP transport + voice discovery)
 - pytest + ruff + mypy (tooling)
 
 ## License
