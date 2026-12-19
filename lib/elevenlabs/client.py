@@ -4,10 +4,10 @@ import hashlib
 import json
 import threading
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
+
+from elevenlabs_transport import RequestError, list_voice_records, request_bytes
 
 from lib.config import ElevenLabsConfig
 from lib.models import VoiceSettings, WordTimestamp
@@ -21,19 +21,6 @@ class NonRetryableError(RuntimeError):
 
 def _join_url(base_url: str, path: str) -> str:
     return base_url.rstrip("/") + "/" + path.lstrip("/")
-
-
-def _translate_api_error(status: int, raw_message: str) -> str:
-    lowered = (raw_message or "").lower()
-    if status == 401:
-        return "ElevenLabs rejected the API key (401)."
-    if status == 429:
-        return "ElevenLabs rate limit reached (429). Increase request delay or retry later."
-    if "insufficient_quota" in lowered:
-        return "ElevenLabs character quota is exhausted. Upgrade plan or wait for reset."
-    if status >= 500:
-        return "ElevenLabs is experiencing issues (5xx). Try again shortly."
-    return f"API Error {status}: {raw_message or 'Unexpected response from ElevenLabs.'}"
 
 
 def _parse_rate_limit_remaining(headers: Dict[str, str]) -> Optional[int]:
@@ -81,13 +68,11 @@ class ElevenLabsClient:
         self._config = config
 
     def list_voices(self) -> List[ElevenLabsVoice]:
-        url = _join_url(self._config.base_url, "/v1/voices")
-        data = self._request_json("GET", url, headers={"xi-api-key": self._config.api_key})
-        voices = data.get("voices") or []
+        voices = list_voice_records(
+            self._config.base_url, self._config.api_key, timeout=self._config.timeout_s
+        )
         result: List[ElevenLabsVoice] = []
         for entry in voices:
-            if not isinstance(entry, dict):
-                continue
             voice_id = str(entry.get("voice_id") or "")
             name = str(entry.get("name") or "")
             if not voice_id or not name:
@@ -152,50 +137,23 @@ class ElevenLabsClient:
             },
         }
 
-        attempt = 0
-        delay_ms = base_delay_ms
-        last_exc: Optional[Exception] = None
-        while attempt <= max_retries:
-            try:
-                body = json.dumps(payload).encode("utf-8")
-                data, headers = self._request_bytes(
-                    "POST",
-                    url,
-                    headers={
-                        "xi-api-key": self._config.api_key,
-                        "Content-Type": "application/json",
-                        "Accept": accept,
-                    },
-                    body=body,
-                )
-                remaining = _parse_rate_limit_remaining(headers)
-                delay_ms = adjust_delay_based_on_rate_limit(remaining, delay_ms, base_delay_ms)
-                return data, remaining
-            except Exception as exc:
-                # Check if error is retryable (Bug 4 fix)
-                error_msg = str(exc).lower()
-                non_retryable_keywords = [
-                    "401",
-                    "unauthorized",
-                    "api key",
-                    "400",
-                    "bad request",
-                    "invalid",
-                    "403",
-                    "forbidden",
-                ]
-                if any(keyword in error_msg for keyword in non_retryable_keywords):
-                    # Don't retry auth/validation errors
-                    raise NonRetryableError(str(exc)) from exc
-
-                last_exc = exc
-                if attempt >= max_retries:
-                    break
-
-                # Exponential backoff for retryable errors (429, 5xx)
-                time.sleep(min(5.0, 1.0 * (2**attempt)))
-                attempt += 1
-        raise last_exc if last_exc else RuntimeError("Unknown error generating audio")
+        try:
+            data, headers = self._request_bytes(
+                "POST",
+                url,
+                headers={
+                    "xi-api-key": self._config.api_key,
+                    "Content-Type": "application/json",
+                    "Accept": accept,
+                },
+                body=json.dumps(payload).encode("utf-8"),
+                max_retries=max_retries,
+            )
+        except RequestError as error:
+            if error.status in (400, 401, 403):
+                raise NonRetryableError(str(error)) from error
+            raise
+        return data, _parse_rate_limit_remaining(headers)
 
     def fetch_alignment(
         self, *, voice_id: str, text: str, model_id: str
@@ -209,7 +167,7 @@ class ElevenLabsClient:
                 headers={"xi-api-key": self._config.api_key, "Content-Type": "application/json"},
                 body=payload,
             )
-        except (urllib.error.URLError, RuntimeError, ValueError):
+        except (RuntimeError, ValueError):
             return None
 
         alignment = data.get("alignment") or data.get("words") or []
@@ -237,18 +195,16 @@ class ElevenLabsClient:
         *,
         headers: Dict[str, str],
         body: Optional[bytes] = None,
+        max_retries: int = 0,
     ) -> Tuple[bytes, Dict[str, str]]:
-        req = urllib.request.Request(url=url, data=body, method=method)
-        for k, v in headers.items():
-            req.add_header(k, v)
-        try:
-            with urllib.request.urlopen(req, timeout=self._config.timeout_s) as resp:
-                data = resp.read()
-                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-                return data, resp_headers
-        except urllib.error.HTTPError as exc:
-            raw = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
-            raise RuntimeError(_translate_api_error(exc.code, raw)) from exc
+        return request_bytes(
+            method,
+            url,
+            headers=headers,
+            body=body,
+            timeout=self._config.timeout_s,
+            max_retries=max_retries,
+        )
 
     def _request_json(
         self,

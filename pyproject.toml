@@ -7,6 +7,7 @@ readme = "README.md"
 requires-python = ">=3.9"
 
 dependencies = [
+    "elevenlabs-transport==0.1.0",
   "fastapi>=0.110",
   "flask>=3.0",
   "jinja2>=3.1",
@@ -57,3 +58,6 @@ exclude = ["(^|/)\\.venv/"]
 module = ["pytest", "pytest.*", "_pytest", "_pytest.*"]
 follow_imports = "skip"
 ignore_missing_imports = true
+
+[tool.uv.sources]
+elevenlabs-transport = { path = "../components/elevenlabs_transport", editable = true }
