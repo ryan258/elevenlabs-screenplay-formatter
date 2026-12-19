@@ -9,6 +9,7 @@
   </div>
   {% else %}
   <p class="meta">Job ID: <code>{{ job_id }}</code></p>
+  {% if export_ready %}
   <div class="actions">
     <a class="btn" href="/api/exports/{{ job_id }}.zip">Download ZIP</a>
     <a class="btn secondary" href="/api/exports/{{ job_id }}.json"
@@ -26,6 +27,17 @@
   <p class="meta">
     Need a different job? Add <code>?job_id=...</code> to the URL.
   </p>
+  {% else %}
+  <p role="status">
+    <strong>Export unavailable.</strong> Return to Generation to check this job's
+    status and recover any saved audio clips.
+  </p>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('generation', job_id=job_id) }}"
+      >Return to Generation</a
+    >
+  </div>
+  {% endif %}
   {% endif %}
 </section>
 {% endblock %}

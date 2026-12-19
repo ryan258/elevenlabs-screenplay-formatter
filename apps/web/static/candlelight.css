@@ -23,7 +23,7 @@ body {
 .container { max-width: 980px; margin: 0 auto; padding: 16px; }
 .site-header { border-bottom: 1px solid var(--muted); }
 .subtitle { color: var(--muted); margin-top: 4px; }
-.nav { display: flex; gap: 12px; margin-top: 12px; }
+.nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
 .nav-link {
   color: var(--text);
   text-decoration: none;
@@ -84,7 +84,7 @@ textarea {
 .cell.strong { font-weight: 700; color: var(--ok); }
 
 .checkbox { display: flex; gap: 8px; align-items: center; margin: 10px 0; color: var(--muted); }
-.actions { display: flex; gap: 10px; margin-top: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .btn {
   background: var(--muted);
   color: var(--bg);
@@ -153,7 +153,7 @@ textarea {
   transform: none;
   box-shadow: none;
 }
-.meta { color: var(--muted); }
+.meta { color: var(--muted); overflow-wrap: anywhere; }
 .error { color: var(--err); }
 .ok { color: var(--ok); }
 .details summary { cursor: pointer; color: var(--text); }
