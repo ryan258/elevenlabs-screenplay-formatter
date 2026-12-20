@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from apps.api.jobs import JobStore
+from lib.jobs import JobStore
 from apps.web.session_store import WebSessionStore
 
 

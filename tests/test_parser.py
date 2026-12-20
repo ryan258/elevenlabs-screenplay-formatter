@@ -26,7 +26,9 @@ def test_parse_script_records_unmatched_lines() -> None:
 
 
 def test_parse_script_keeps_interrupted_dialogue_as_dialogue() -> None:
-    parsed = parse_script("Characters:\n- JEAN\n- NARRATOR\n\nJEAN\nI...\n\nNARRATOR\nAnd then it passes.")
+    parsed = parse_script(
+        "Characters:\n- JEAN\n- NARRATOR\n\nJEAN\nI...\n\nNARRATOR\nAnd then it passes."
+    )
 
     assert parsed.characters == ["JEAN", "NARRATOR"]
     assert [(chunk.character, chunk.text) for chunk in parsed.dialogue_chunks] == [

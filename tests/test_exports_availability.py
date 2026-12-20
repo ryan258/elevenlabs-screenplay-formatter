@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from apps.api.config import AppConfig
-from apps.api.jobs import JobStore
+from lib.config import AppConfig
+from lib.jobs import JobStore
 from apps.web.app import app
 from apps.web.session_store import WebSessionStore
 from lib.config import ElevenLabsConfig

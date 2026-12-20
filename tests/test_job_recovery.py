@@ -1,7 +1,8 @@
 """Progress receipts and synthetic paid-output preservation, no providers."""
+
 import json
 from pathlib import Path
-from apps.api.jobs import JobStore
+from lib.jobs import JobStore
 
 
 def test_interrupted_job_reopens_without_provider_retry(tmp_path):
@@ -70,7 +71,19 @@ def test_receipt_has_no_script_or_provider_configuration(tmp_path):
     job = JobStore(tmp_path).create()
     receipt = json.loads((job.work_dir / "job-state.json").read_text())
     assert receipt["schema_version"] == 1
-    assert set(receipt) == {"schema_version", "job_id", "status", "created_at_s", "updated_at_s", "current", "total", "message", "error", "export_ready", "retained_audio_files"}
+    assert set(receipt) == {
+        "schema_version",
+        "job_id",
+        "status",
+        "created_at_s",
+        "updated_at_s",
+        "current",
+        "total",
+        "message",
+        "error",
+        "export_ready",
+        "retained_audio_files",
+    }
 
 
 def test_overflowed_timestamp_does_not_hide_other_recovered_jobs(tmp_path: Path):
@@ -82,7 +95,7 @@ def test_overflowed_timestamp_does_not_hide_other_recovered_jobs(tmp_path: Path)
     valid.update_state(status="complete", export_path=export)
     receipt = malformed.work_dir / "job-state.json"
     state = json.loads(receipt.read_text())
-    state["created_at_s"] = 10 ** 1000
+    state["created_at_s"] = 10**1000
     receipt.write_text(json.dumps(state))
     malformed_bytes = receipt.read_bytes()
 

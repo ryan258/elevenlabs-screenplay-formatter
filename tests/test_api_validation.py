@@ -4,15 +4,15 @@ import importlib
 import sys
 from unittest.mock import MagicMock
 
+from apps.shared.schemas import GenerateZipRequest
+from lib.generation import OUTPUT_FORMAT_DETAILS
+
+
 def passthrough_decorator(*_args, **_kwargs):
     def decorator(func):
         return func
 
     return decorator
-
-
-from apps.api.schemas import GenerateZipRequest
-from lib.generation import OUTPUT_FORMAT_DETAILS
 
 
 def _load_api_validate_project(monkeypatch):

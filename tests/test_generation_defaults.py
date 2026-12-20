@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("flask")
 
-from apps.api.config import AppConfig
+from lib.config import AppConfig
 from apps.web.routes import (
     DEFAULT_GENERATION_MODEL,
     DEFAULT_OUTPUT_FORMAT,

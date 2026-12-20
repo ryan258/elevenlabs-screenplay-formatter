@@ -5,7 +5,12 @@ from typing import Optional, Tuple
 
 import pytest
 
-from lib.generation import GenerationCancelled, generate_all_audio, generate_all_audio_iter, generate_one_audio
+from lib.generation import (
+    GenerationCancelled,
+    generate_all_audio,
+    generate_all_audio_iter,
+    generate_one_audio,
+)
 from lib.models import CharacterConfig, DialogueChunk, VoiceSettings
 
 
