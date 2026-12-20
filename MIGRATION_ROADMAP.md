@@ -102,7 +102,7 @@ One repo, one Python environment, clear import direction:
 - [x] Add typed config objects in `lib/config.py`:
   - `@dataclass ElevenLabsConfig`
   - `@dataclass AppConfig`
-  - Env-reading function lives in app boundary (e.g., `apps/api/config.py`) and returns `AppConfig`
+  - Env-reading function `load_config_from_env()` lives in `lib/config.py` and returns `AppConfig`
 - [x] Define a single local dev command:
   - Runs one ASGI server that mounts Flask under FastAPI (one port)
 

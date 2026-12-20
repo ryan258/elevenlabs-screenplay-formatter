@@ -4,13 +4,13 @@
 
 ## Stateful Components (exhaustive list)
 
-### 1. AppConfig (`apps/api/config.py`)
+### 1. AppConfig (`lib/config.py`)
 - **Scope**: Process-global singleton
 - **Mutability**: FROZEN. Created once at startup via `load_config_from_env()`.
 - **Location**: `app.state.config` (FastAPI) / `current_app.config["APP_CONFIG"]` (Flask)
 - **Rule**: Never reassign. Never monkey-patch. Never read env vars after startup.
 
-### 2. JobStore (`apps/api/jobs.py`)
+### 2. JobStore (`lib/jobs.py`)
 - **Scope**: Process-global singleton, initialized from existing job directories on disk
 - **Mutability**: Thread-safe mutable (protected by `threading.Lock`)
 - **Contains**: `_jobs: Dict[str, Job]`, backed by atomic per-job receipts (`UPLOAD_DIR/jobs/<job_id>/job-state.json`, schema v1)
@@ -24,7 +24,7 @@
 - **Rule**: Never access `_jobs` directly. Always go through public API.
 - **Orthogonality**: JobStore knows nothing about HTTP, Flask, or templates.
 
-### 3. Job (`apps/api/jobs.py`)
+### 3. Job (`lib/jobs.py`)
 - **Scope**: Per-job instance
 - **Mutability**: Thread-safe mutable (protected by `threading.Condition`)
 - **Contains**: `_events: Deque`, `status`, `current`, `total`, `message`, `error`, `export_path`, `work_dir`, `cancel_requested`, `_on_update` persistence callback

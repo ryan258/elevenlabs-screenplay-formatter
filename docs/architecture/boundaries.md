@@ -2,12 +2,14 @@
 
 ## Dependency Direction Law
 ```
-lib/ (pure)  <--  apps/api/ (FastAPI)
-                  apps/web/ (Flask)
+lib/ (pure)  <--  apps/shared/ (pydantic request schemas)
+             <--  apps/api/ (FastAPI)  -->  apps/shared/
+             <--  apps/web/ (Flask)    -->  apps/shared/
 ```
 - `lib/elevenlabs/` may import the framework-free `elevenlabs_transport` package. It owns HTTP execution only; application policy stays in `lib/`.
 - `lib/` NEVER imports from `apps/`. Violation = architectural breach.
-- `apps/api/` and `apps/web/` NEVER import from each other.
+- `apps/api/` and `apps/web/` NEVER import from each other. Code both need lives in `lib/` (pure) or `apps/shared/` (pydantic). The one exception is `apps/api/main.py`, which mounts the Flask app (`apps.web.app`).
+- `uv run lint-imports` enforces these rules (contracts in `pyproject.toml`).
 - All cross-layer communication flows through frozen dataclasses defined in `lib/models.py`.
 
 ## Seam 1: Script Parsing

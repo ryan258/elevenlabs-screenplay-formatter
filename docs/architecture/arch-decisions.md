@@ -21,7 +21,7 @@
 - **Constraint**: On restart, `JobStore` reloads saved jobs: completed jobs with an intact `bundle.zip` stay exportable, while in-progress or legacy receiptless jobs reopen as `interrupted` with retained clips discoverable and no automatic provider retries. This preserves paid work; it does not promise automatic mid-job resumption or exactly-once billing.
 
 ## Decision 5: Custom .env Loader (No python-dotenv)
-- **What**: `apps/api/config.py._load_dotenv_if_present()` is a 15-line stdlib implementation.
+- **What**: `lib/config.py._load_dotenv_if_present()` is a 15-line stdlib implementation.
 - **Why ETC**: Zero dependency. Replace with `python-dotenv` by swapping one function.
 - **Constraint**: Supports only `KEY=VALUE` lines. No interpolation, no export prefix.
 
@@ -37,7 +37,7 @@
 
 ## Decision 8: Thread-Based Job Execution (No Celery/asyncio)
 - **What**: Background jobs run in `threading.Thread`, synchronized via `threading.Condition`.
-- **Why ETC**: Replace with `asyncio.Task`, `concurrent.futures`, or Celery by swapping `JobStore.start_generation` / `JobStore._run_generation` in `apps/api/jobs.py`. Job interface stays the same.
+- **Why ETC**: Replace with `asyncio.Task`, `concurrent.futures`, or Celery by swapping `JobStore.start_generation` / `JobStore._run_generation` in `lib/jobs.py`. Job interface stays the same.
 - **Constraint**: Single-process only. Thread count bounded by concurrent generation requests.
 
 ## Decision 9: HTMX for Interactivity (No JS Framework)

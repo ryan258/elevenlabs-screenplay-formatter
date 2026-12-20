@@ -23,7 +23,7 @@
 - **NO** Redis, Celery, or external task queues
 - **NO** React, Vue, Svelte, or any JS framework
 - **NO** SQLAlchemy, Postgres, or any database engine
-- **NO** python-dotenv (custom .env loader in `apps/api/config.py`)
+- **NO** python-dotenv (custom .env loader in `lib/config.py`)
 - **NO** requests, httpx, aiohttp (uses stdlib `urllib` through shared `elevenlabs_transport`, adapted by `lib/elevenlabs/client.py`)
 
 ## Hard Limits

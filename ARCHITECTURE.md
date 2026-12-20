@@ -19,7 +19,7 @@ The app is mounted as a single process: `apps/api/main.py` mounts the Flask UI u
 ## Generation Flow
 
 1. Flask UI writes config to the session payload.
-2. `POST /api/generate` starts an async JobStore job (`apps/api/jobs.py`).
+2. `POST /api/generate` starts an async JobStore job (`lib/jobs.py`).
 3. JobStore iterates chunks and calls ElevenLabs TTS with previous/next context (`lib/generation.py`).
 4. Per-line audio is written under `uploads/jobs/<job_id>/audio/`.
 5. Exports are produced in the job directory:
