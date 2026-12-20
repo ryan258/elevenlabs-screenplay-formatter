@@ -8,7 +8,7 @@
 ## Decision 2: lib/ as Portable Arsenal
 - **What**: All business logic lives in `lib/` with zero framework imports.
 - **Why ETC**: Any module in `lib/` can be extracted to a standalone package or CLI tool. To add a new frontend (CLI, Discord bot, etc.), import `lib/` directly.
-- **Constraint**: `lib/` uses stdlib, peer `lib/` imports, and the framework-free `elevenlabs_transport` package owned by `components/elevenlabs_transport`. Never import `flask`, `fastapi`, `pydantic`, or `uvicorn` inside `lib/`.
+- **Constraint**: `lib/` uses stdlib, peer `lib/` imports, and the framework-free `elevenlabs_transport` package owned by `components/elevenlabs_transport` and bundled in `vendor/elevenlabs_transport`. Never import `flask`, `fastapi`, `pydantic`, or `uvicorn` inside `lib/`.
 
 ## Decision 3: Frozen Dataclasses as Data Contracts
 - **What**: All data models in `lib/models.py` are `@dataclass(frozen=True)`.

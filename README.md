@@ -23,11 +23,10 @@ See [ROADMAP.md](ROADMAP.md), [MIGRATION_ROADMAP.md](MIGRATION_ROADMAP.md), and 
 ## Shared ElevenLabs Transport
 
 HTTP requests, transient retries, and voice discovery come from
-[`elevenlabs-transport`](../components/elevenlabs_transport/README.md), owned by
-`components/elevenlabs_transport`. Keep that sibling checkout available for
-`uv sync`; the local editable source is pinned in this project's lockfile.
-For an independent installation, install a wheel of the shared package with this
-application. The package has not been published to a registry.
+[`elevenlabs-transport`](vendor/elevenlabs_transport/README.md), owned by
+`components/elevenlabs_transport`. A copy is bundled in `vendor/elevenlabs_transport`,
+so `uv sync` works from a fresh clone. To update the copy, follow
+[VENDORED.md](vendor/elevenlabs_transport/VENDORED.md); do not edit it in place.
 
 This application continues to own its UI, creative workflow, request payloads,
 audio formats, output files, and job behavior. Verification uses fake provider
@@ -65,19 +64,19 @@ This preserves paid work; it does not promise automatic partial-generation resum
 
 2. **Install Python dependencies**
 
-   Using `uv` (recommended — requires the sibling `../components/elevenlabs_transport` checkout):
+   Using `uv` (recommended; the shared transport is bundled in `vendor/`):
 
    ```bash
    uv sync
    ```
 
-   Or with a manual venv (install a wheel or editable path for `elevenlabs-transport` first if not using `uv`):
+   Or with a manual venv (install the bundled transport first if not using `uv`):
 
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
    python3 -m pip install -U pip
-   python3 -m pip install -e ../components/elevenlabs_transport
+   python3 -m pip install -e vendor/elevenlabs_transport
    python3 -m pip install -e ".[dev]"
    ```
 
@@ -110,7 +109,7 @@ UVICORN_RELOAD=1 uv run python -m apps.api
 ### Tests
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 uv run pytest -q
+PYTHONDONTWRITEBYTECODE=1 uv run python -m pytest -q
 ```
 
 ### Developer Commands

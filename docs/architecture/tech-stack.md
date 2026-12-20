@@ -6,7 +6,7 @@
 - **OS**: Bare metal Darwin/Linux. No containers.
 
 ## Frameworks & Core Dependencies (pinned in pyproject.toml)
-- `elevenlabs-transport==0.1.0` — stdlib-only shared ElevenLabs HTTP transport & voice discovery (editable local source `../components/elevenlabs_transport` via `[tool.uv.sources]`)
+- `elevenlabs-transport==0.1.0` — stdlib-only shared ElevenLabs HTTP transport & voice discovery (bundled copy at `vendor/elevenlabs_transport` via `[tool.uv.sources]`; owned by `components/elevenlabs_transport`)
 - `fastapi>=0.110` — ASGI app, serves `/api/*` JSON routes
 - `flask>=3.0` — WSGI app, mounted under FastAPI via `WSGIMiddleware`, serves `/` HTML routes
 - `jinja2>=3.1` — Template engine (Flask-bound)
@@ -36,7 +36,7 @@
 
 ## External Dependencies
 - **ElevenLabs API**: `ELEVENLABS_BASE_URL` (required, no hardcoded endpoint)
-- **Shared transport package**: sibling checkout `../components/elevenlabs_transport` for `uv sync` (or built wheel for independent installs; not published to a registry)
+- **Shared transport package**: bundled at `vendor/elevenlabs_transport`, so `uv sync` needs no sibling checkout. Update it from `components` per `vendor/elevenlabs_transport/VENDORED.md`.
 - **Disk**: `UPLOAD_DIR` (default `uploads/`), storing `web_sessions/` and `jobs/<job_id>/` (audio clips, atomic `job-state.json` receipts, and exports)
 - **Env vars**: `ELEVENLABS_API_KEY`, `FLASK_SECRET_KEY` (32+ chars, "dev" bypasses)
 
