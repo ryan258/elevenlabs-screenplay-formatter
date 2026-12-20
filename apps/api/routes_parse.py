@@ -7,7 +7,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover
         "FastAPI is not installed. Install Python deps (see pyproject.toml) to run the API."
     ) from exc
 
-from apps.api.schemas import ParseRequest, ParseResponse
+from apps.shared.schemas import ParseRequest, ParseResponse
 from lib.parser import parse_script
 
 

@@ -16,11 +16,11 @@ from flask import (
 )
 from werkzeug.wrappers.response import Response as WerkzeugResponse
 
-from apps.api.character_configs import build_character_configs
-from apps.api.config import AppConfig
-from apps.api.jobs import JobStore
-from apps.api.limits import MAX_DIALOGUE_CHUNKS, MAX_SCRIPT_CHARS
-from apps.api.schemas import GenerateZipRequest
+from apps.shared.character_configs import build_character_configs
+from lib.config import AppConfig
+from lib.jobs import JobStore
+from lib.limits import MAX_DIALOGUE_CHUNKS, MAX_SCRIPT_CHARS
+from apps.shared.schemas import GenerateZipRequest
 from apps.web.app import app
 from apps.web.session_store import WebSessionStore
 from lib.sync_generation import generate_sync_zip_bundle
@@ -50,7 +50,7 @@ def _sanitize_error(exc: Exception) -> str:
 def _get_cfg() -> AppConfig:
     cfg = current_app.config.get("APP_CONFIG")
     if cfg is None:
-        from apps.api.config import load_config_from_env
+        from lib.config import load_config_from_env
 
         cfg = load_config_from_env()
         current_app.config["APP_CONFIG"] = cfg
@@ -461,7 +461,9 @@ def generation() -> WerkzeugResponse:
             pass  # Fallback to empty list or default input
 
     selected_model = str(project_settings.get("model") or DEFAULT_GENERATION_MODEL)
-    if models_list and not any(getattr(model, "model_id", "") == selected_model for model in models_list):
+    if models_list and not any(
+        getattr(model, "model_id", "") == selected_model for model in models_list
+    ):
         selected_model = str(getattr(models_list[0], "model_id", selected_model))
 
     job_id = request.args.get("job_id") or payload.get("lastJobId")
@@ -471,9 +473,7 @@ def generation() -> WerkzeugResponse:
         "model": selected_model,
         "models": models_list,
         "output_format": str(project_settings.get("outputFormat") or DEFAULT_OUTPUT_FORMAT),
-        "request_delay_ms": int(
-            project_settings.get("requestDelayMs") or DEFAULT_REQUEST_DELAY_MS
-        ),
+        "request_delay_ms": int(project_settings.get("requestDelayMs") or DEFAULT_REQUEST_DELAY_MS),
         "speak_parentheticals": bool(project_settings.get("speakParentheticals")),
         "filename_prefix": str(payload.get("filename_prefix") or ""),
         "job_id": job_id,

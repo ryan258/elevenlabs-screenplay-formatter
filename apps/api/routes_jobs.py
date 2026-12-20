@@ -13,12 +13,12 @@ except ModuleNotFoundError as exc:  # pragma: no cover
         "FastAPI is not installed. Install Python deps (see pyproject.toml) to run the API."
     ) from exc
 
-from apps.api.config import AppConfig
-from apps.api.character_configs import build_character_configs
+from lib.config import AppConfig
+from apps.shared.character_configs import build_character_configs
 from apps.api.deps import get_config, get_job_store
-from apps.api.jobs import JobStore
-from apps.api.limits import MAX_DIALOGUE_CHUNKS, MAX_SCRIPT_CHARS
-from apps.api.schemas import ErrorResponse, GenerateZipRequest
+from lib.jobs import JobStore
+from lib.limits import MAX_DIALOGUE_CHUNKS, MAX_SCRIPT_CHARS
+from apps.shared.schemas import ErrorResponse, GenerateZipRequest
 from lib.filenames import safe_basename
 from lib.parser import parse_script
 from lib.validation import validate_character_configs

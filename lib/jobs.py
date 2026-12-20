@@ -14,7 +14,7 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
-from apps.api.config import AppConfig
+from lib.config import AppConfig
 from lib.elevenlabs.client import ElevenLabsClient
 from lib.exports.zip_bundle import build_zip_bundle_to_path
 from lib.generation import (
@@ -52,7 +52,9 @@ class Job:
     job_id: str
     created_at_s: float
     updated_at_s: float
-    status: str = "queued"  # queued | running | cancelling | interrupted | cancelled | complete | error
+    status: str = (
+        "queued"  # queued | running | cancelling | interrupted | cancelled | complete | error
+    )
     current: int = 0
     total: int = 0
     message: str = ""
@@ -77,7 +79,13 @@ class Job:
                 message=self.message,
                 error=self.error,
                 export_ready=self.export_path is not None and self.export_path.exists(),
-                retained_audio_files=[] if (self.work_dir / "audio").is_symlink() else sorted(p.name for p in (self.work_dir / "audio").glob("*") if p.is_file() and not p.is_symlink()),
+                retained_audio_files=[]
+                if (self.work_dir / "audio").is_symlink()
+                else sorted(
+                    p.name
+                    for p in (self.work_dir / "audio").glob("*")
+                    if p.is_file() and not p.is_symlink()
+                ),
             )
 
     def add_event(self, event: str, data: Dict[str, Any]) -> int:
@@ -107,7 +115,7 @@ class Job:
         """Thread-safe method to update job state fields."""
         with self._event_cond:
             for key, value in kwargs.items():
-                if hasattr(self, key) and not key.startswith('_'):
+                if hasattr(self, key) and not key.startswith("_"):
                     setattr(self, key, value)
             self.updated_at_s = time.time()
         if self._on_update is not None:
@@ -162,7 +170,11 @@ class JobStore:
         if not folder.is_dir():
             return
         for work_dir in sorted(folder.iterdir()):
-            if work_dir.is_symlink() or not work_dir.is_dir() or not re.fullmatch(r"[a-f0-9]{32}", work_dir.name):
+            if (
+                work_dir.is_symlink()
+                or not work_dir.is_dir()
+                or not re.fullmatch(r"[a-f0-9]{32}", work_dir.name)
+            ):
                 continue
             state = work_dir / "job-state.json"
             if state.is_symlink():
@@ -179,32 +191,65 @@ class JobStore:
                     if not all(math.isfinite(value) and value >= 0 for value in [created, updated]):
                         raise ValueError("invalid job timestamps")
                     current, total = data["current"], data["total"]
-                    if type(current) is not int or type(total) is not int or current < 0 or total < current:
+                    if (
+                        type(current) is not int
+                        or type(total) is not int
+                        or current < 0
+                        or total < current
+                    ):
                         raise ValueError("invalid job progress")
                     status = data["status"]
-                    if status not in {"queued", "running", "cancelling", "interrupted", "complete", "error", "cancelled"}:
+                    if status not in {
+                        "queued",
+                        "running",
+                        "cancelling",
+                        "interrupted",
+                        "complete",
+                        "error",
+                        "cancelled",
+                    }:
                         raise ValueError("invalid job status")
                     message = data.get("message", "")
                     error = data.get("error")
-                    if not isinstance(message, str) or (error is not None and not isinstance(error, str)):
+                    if not isinstance(message, str) or (
+                        error is not None and not isinstance(error, str)
+                    ):
                         raise ValueError("invalid job message")
                 else:
                     # Legacy jobs have no state receipt. Keep their existing files
                     # discoverable, but never infer completion or restart a request.
                     created = updated = work_dir.stat().st_mtime
                     current = total = 0
-                    status, message, error = "interrupted", "Existing files recovered; previous run state is unavailable.", None
+                    status, message, error = (
+                        "interrupted",
+                        "Existing files recovered; previous run state is unavailable.",
+                        None,
+                    )
                 export = work_dir / "bundle.zip"
                 export_ready = status == "complete" and export.is_file() and not export.is_symlink()
-                if status in {"queued", "running", "cancelling"} or (status == "complete" and not export_ready):
+                if status in {"queued", "running", "cancelling"} or (
+                    status == "complete" and not export_ready
+                ):
                     status, error = "interrupted", None
                     message = "Interrupted by restart. Saved clips are retained; no provider request was retried."
-                job = Job(job_id=work_dir.name, created_at_s=created, updated_at_s=updated, status=status, current=current, total=total, message=message, error=error, work_dir=work_dir, export_path=export if export_ready else None)
+                job = Job(
+                    job_id=work_dir.name,
+                    created_at_s=created,
+                    updated_at_s=updated,
+                    status=status,
+                    current=current,
+                    total=total,
+                    message=message,
+                    error=error,
+                    work_dir=work_dir,
+                    export_path=export if export_ready else None,
+                )
                 job._on_update = self._persist_job
                 self._jobs[job.job_id] = job
             except (OSError, ValueError, TypeError, KeyError, OverflowError):
-                logger.warning("Saved job %s could not be read; its files were left untouched", work_dir.name)
-
+                logger.warning(
+                    "Saved job %s could not be read; its files were left untouched", work_dir.name
+                )
 
     def cleanup_old_jobs(self, *, max_age_s: int = 86400) -> int:
         """Remove completed/errored jobs older than max_age_s (24h default) - Bug 6 fix"""
@@ -447,7 +492,11 @@ class JobStore:
                 output_path=export_path,
                 extra_files=extra_paths,
             )
-            job.update_state(export_path=export_path, status="complete", message="Complete" if not job.message else job.message)
+            job.update_state(
+                export_path=export_path,
+                status="complete",
+                message="Complete" if not job.message else job.message,
+            )
             snap = job.snapshot()
             self._emit(
                 job,
@@ -480,7 +529,11 @@ class JobStore:
 
             # Completed clips are irreplaceable paid work: retain them for explicit recovery.
 
-            job.update_state(status="error", error=error_msg, message="Generation failed. Saved clips were retained for recovery.")
+            job.update_state(
+                status="error",
+                error=error_msg,
+                message="Generation failed. Saved clips were retained for recovery.",
+            )
             self._emit(job, "job_error", {"error": error_msg})
         finally:
             snap = job.snapshot()
@@ -541,5 +594,10 @@ class JobStore:
                 )
 
     def _mark_cancelled(self, job: Job, *, message: str) -> None:
-        job.update_state(status="cancelled", error=None, export_path=None, message=message + " Saved clips are retained.")
+        job.update_state(
+            status="cancelled",
+            error=None,
+            export_path=None,
+            message=message + " Saved clips are retained.",
+        )
         self._emit(job, "cancelled", {"message": message})

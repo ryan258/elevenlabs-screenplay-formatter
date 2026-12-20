@@ -11,11 +11,11 @@ except ModuleNotFoundError as exc:  # pragma: no cover
         "FastAPI is not installed. Install Python deps (see pyproject.toml) to run the API."
     ) from exc
 
-from apps.api.config import AppConfig
-from apps.api.character_configs import build_character_configs
+from lib.config import AppConfig
+from apps.shared.character_configs import build_character_configs
 from apps.api.deps import get_config
-from apps.api.limits import MAX_DIALOGUE_CHUNKS, MAX_SCRIPT_CHARS
-from apps.api.schemas import ErrorResponse, GenerateZipRequest, ValidateProjectResponse
+from lib.limits import MAX_DIALOGUE_CHUNKS, MAX_SCRIPT_CHARS
+from apps.shared.schemas import ErrorResponse, GenerateZipRequest, ValidateProjectResponse
 from lib.elevenlabs.client import ElevenLabsClient
 from lib.exports.zip_bundle import build_zip_bundle
 from lib.generation import generate_all_audio

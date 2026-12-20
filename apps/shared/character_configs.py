@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-from apps.api.schemas import GenerateZipRequest
+from apps.shared.schemas import GenerateZipRequest
 from lib.models import CharacterConfig, VoiceSettings
 
 

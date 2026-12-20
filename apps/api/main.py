@@ -10,8 +10,8 @@ except ModuleNotFoundError as exc:  # pragma: no cover
         "FastAPI is not installed. Install Python deps (see pyproject.toml) to run the app."
     ) from exc
 
-from apps.api.config import load_config_from_env
-from apps.api.jobs import JobStore
+from lib.config import load_config_from_env
+from lib.jobs import JobStore
 from apps.api.routes_generate import router as generate_router
 from apps.api.routes_jobs import router as jobs_router
 from apps.api.routes_parse import router as parse_router

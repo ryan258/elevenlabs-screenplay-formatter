@@ -9,8 +9,8 @@ except ModuleNotFoundError as exc:  # pragma: no cover
         "FastAPI is not installed. Install Python deps (see pyproject.toml) to run the API."
     ) from exc
 
-from apps.api.config import AppConfig
-from apps.api.jobs import JobStore
+from lib.config import AppConfig
+from lib.jobs import JobStore
 
 
 def get_config(request: Request) -> AppConfig:

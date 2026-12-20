@@ -79,7 +79,7 @@ def build_reaper_project(
 
     track_blocks: List[str] = []
     for character, items in tracks.items():
-        sorted_items = sorted(items, key=lambda e: (e.start_time_ms or 0))
+        sorted_items = sorted(items, key=lambda e: e.start_time_ms or 0)
         item_blocks = "\n".join(_build_item(item) for item in sorted_items)
         track_blocks.append(
             "\n".join(
