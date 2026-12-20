@@ -22,6 +22,7 @@ dev = [
   "ruff>=0.6",
   "pre-commit>=3.7",
   "mypy>=1.8",
+  "import-linter>=2.0",
 ]
 
 
@@ -37,6 +38,34 @@ exclude = [
   "utils*",
   "store*",
 ]
+
+[tool.importlinter]
+root_packages = ["lib", "apps", "py_cli"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "lib (core) never imports apps or py_cli (adapters)"
+type = "forbidden"
+source_modules = ["lib"]
+forbidden_modules = ["apps", "py_cli"]
+
+[[tool.importlinter.contracts]]
+name = "lib never imports web frameworks (AGENTS.md Arsenal rule)"
+type = "forbidden"
+source_modules = ["lib"]
+forbidden_modules = ["fastapi", "flask", "uvicorn"]
+
+[[tool.importlinter.contracts]]
+name = "CLI and web/API adapters stay independent"
+type = "independence"
+modules = ["apps", "py_cli"]
+
+[[tool.importlinter.contracts]]
+name = "API and web adapters stay independent (shared code lives in apps.shared or lib)"
+type = "independence"
+modules = ["apps.api", "apps.web"]
+# The composition root mounts the Flask app inside FastAPI. This is the only allowed crossing.
+ignored_imports = ["apps.api.main -> apps.web.app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
