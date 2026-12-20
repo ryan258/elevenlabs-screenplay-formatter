@@ -153,7 +153,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "elevenlabs-transport", editable = "../components/elevenlabs_transport" },
+    { name = "elevenlabs-transport", editable = "vendor/elevenlabs_transport" },
     { name = "fastapi", specifier = ">=0.110" },
     { name = "flask", specifier = ">=3.0" },
     { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.0" },
@@ -170,7 +170,7 @@ requires-dist = [
 [[package]]
 name = "elevenlabs-transport"
 version = "0.1.0"
-source = { editable = "../components/elevenlabs_transport" }
+source = { editable = "vendor/elevenlabs_transport" }
 
 [[package]]
 name = "exceptiongroup"

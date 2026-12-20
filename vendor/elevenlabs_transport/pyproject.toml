@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "elevenlabs-transport"
+version = "0.1.0"
+description = "Shared standard-library ElevenLabs transport and voice discovery"
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+elevenlabs_transport = ["py.typed"]
