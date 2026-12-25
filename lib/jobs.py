@@ -145,7 +145,6 @@ class JobStore:
         self._root_dir = root_dir
         self._lock = threading.Lock()
         self._jobs: Dict[str, Job] = {}
-        self._last_cleanup_s = 0.0
         self._recover_jobs()
 
     def _persist_job(self, job: Job) -> None:
@@ -273,13 +272,6 @@ class JobStore:
                 logger.warning("Failed to cleanup work dir for job %s: %s", job_id, exc)
 
         return len(to_remove)
-
-    def _maybe_cleanup_jobs(self, *, interval_s: int = 3600) -> None:
-        """Periodically cleanup (hourly) - Bug 6 fix"""
-        now = time.time()
-        if now - self._last_cleanup_s >= interval_s:
-            self._last_cleanup_s = now
-            self.cleanup_old_jobs()
 
     def create(self) -> Job:
         # Retention cleanup is explicit: creating new work must not delete paid clips.
@@ -556,42 +548,6 @@ class JobStore:
             raise ValueError("Invalid output filename") from exc
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(generated.audio_bytes)
-
-    def _cleanup_generated_outputs(self, job: Job, *, reason: str) -> None:
-        audio_dir = (job.work_dir / "audio").resolve()
-        if audio_dir.exists():
-            try:
-                shutil.rmtree(audio_dir)
-                logger.info("Cleaned up audio dir for %s job %s", reason, job.job_id)
-            except Exception as cleanup_exc:
-                logger.warning(
-                    "Failed to cleanup audio for %s job %s: %s",
-                    reason,
-                    job.job_id,
-                    cleanup_exc,
-                )
-
-        for filename in [
-            "manifest.json",
-            "manifest.csv",
-            "subtitles.srt",
-            "subtitles.vtt",
-            "reaper.rpp",
-            "bundle.zip",
-        ]:
-            path = (job.work_dir / filename).resolve()
-            if not path.exists():
-                continue
-            try:
-                path.unlink()
-            except Exception as cleanup_exc:
-                logger.warning(
-                    "Failed to cleanup %s for %s job %s: %s",
-                    filename,
-                    reason,
-                    job.job_id,
-                    cleanup_exc,
-                )
 
     def _mark_cancelled(self, job: Job, *, message: str) -> None:
         job.update_state(

@@ -36,10 +36,6 @@ class ParseResponse(BaseModel):
     diagnostics: Diagnostics
 
 
-class ConcatenateResponse(BaseModel):
-    ok: bool
-
-
 class ErrorResponse(BaseModel):
     error: str
     details: Optional[str] = None
